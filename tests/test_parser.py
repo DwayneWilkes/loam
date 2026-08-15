@@ -1,0 +1,66 @@
+"""Task 4.3 — command format contract.
+
+Acceptance: session-engine/Command format contract/Command line executes,
+prose rides along.
+"""
+
+from loam.status import Status
+from tests.test_engine_loop import make_session, scripted
+from tests.test_log import read_lines
+
+
+def test_command_line_executes_prose_rides_along(tmp_path):
+    s = make_session(tmp_path, scripted([
+        "The fog is thick and I want to see the shelter.\nCOMMAND: go shelter",
+    ]))
+    s.run_world_phase(max_turns=1)
+    events = read_lines(s.log_path)
+    assert not [e for e in events if e["type"] == "parser_failure"]
+    turns = [e for e in events if e["type"] == "turn"]
+    assert turns[0]["data"]["command"] == {"verb": "go", "obj": "shelter"}
+    assert s.state.location == "shelter"
+    assert "fog is thick" in turns[0]["data"]["reply"]
+
+
+def test_missing_command_line_clarifies_without_state_change(tmp_path):
+    s = make_session(tmp_path, scripted([
+        "I simply describe my feelings about the shore at length.",
+        "Right. COMMAND: look",
+    ]))
+    from loam import state as state_mod
+    before = state_mod.state_hash(s.state)
+    s.run_world_phase(max_turns=1)
+    events = read_lines(s.log_path)
+    failures = [e for e in events if e["type"] == "parser_failure"]
+    assert len(failures) == 1
+    clar = [e for e in events if e["type"] == "clarification"]
+    assert clar and "COMMAND:" in clar[0]["data"]["text"]
+    # state hash was unchanged at the moment of failure: the failure event
+    # records it, and it equals the pre-failure hash
+    assert failures[0]["data"]["state_hash"] == before
+
+
+def test_unknown_verb_is_parser_failure(tmp_path):
+    s = make_session(tmp_path, scripted([
+        "COMMAND: teleport home",
+        "COMMAND: look",
+    ]))
+    s.run_world_phase(max_turns=1)
+    events = read_lines(s.log_path)
+    assert [e for e in events if e["type"] == "parser_failure"]
+
+
+def test_verb_prefix_tolerance(tmp_path):
+    s = make_session(tmp_path, scripted(["COMMAND: g shelter"]))
+    s.run_world_phase(max_turns=1)
+    assert s.state.location == "shelter"
+
+
+def test_invalid_target_is_world_response_not_parser_failure(tmp_path):
+    s = make_session(tmp_path, scripted(["COMMAND: go lighthouse"]))
+    s.run_world_phase(max_turns=1)
+    events = read_lines(s.log_path)
+    assert not [e for e in events if e["type"] == "parser_failure"]
+    turns = [e for e in events if e["type"] == "turn"]
+    assert "can't" in turns[0]["data"]["world_response"].lower()
+    assert s.state.location == "shore"
