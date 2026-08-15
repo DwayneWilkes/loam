@@ -171,6 +171,15 @@ class Session:
             verb, obj = parsed
             world_response = self._apply_command(verb, obj)
             self.state.turn += 1
+            if (not self.state.surprise_fired
+                    and self.state.turn > self.world.surprise.after_turn):
+                self.state.surprise_fired = True
+                world_response = (world_response + "\n\n"
+                                  + self.world.surprise.narration)
+                self.writer.emit("surprise", {
+                    "id": self.world.surprise.id,
+                    "turn": self.state.turn,
+                })
             turn_record = {
                 "turn": self.state.turn,
                 "prompt": prompt,
