@@ -153,3 +153,37 @@ def export_fact_list(log_path: Path, config_path: Path, output_root: Path,
     }
     return _write_export(world, log_header, output_root,
                          "fact_list.json", payload)
+
+
+# -- answer key and mechanical scorer -----------------------------------------
+
+def export_answer_key(log_path: Path, config_path: Path,
+                      output_root: Path) -> Path:
+    world, events, log_header = _load_sources(log_path, config_path)
+    summary = _session_summary(events, log_path)
+    items = [{
+        "fact_id": f.id,
+        "question": f.question,
+        "answer": f.text,
+        "aliases": f.aliases,
+        "markers": f.markers,
+        "critical": f.critical,
+        "exposure_count": summary["exposure_counts"][f.id],
+    } for f in _exposed_facts(world, summary)]
+    payload = {"header": _build_header("answer_key", log_header),
+               "items": items}
+    return _write_export(world, log_header, output_root,
+                         "answer_key.json", payload)
+
+
+def _normalize(text: str) -> str:
+    """Case- and whitespace-insensitive canonical form for scoring."""
+    return " ".join(text.lower().split())
+
+
+def score(response: str, key_entry: dict) -> bool:
+    """Mechanical scorer: correct iff the response contains the canonical
+    answer or any alias, case- and whitespace-insensitive. No model calls."""
+    normalized = _normalize(response)
+    candidates = [key_entry["answer"], *key_entry["aliases"]]
+    return any(_normalize(c) in normalized for c in candidates if c.strip())
