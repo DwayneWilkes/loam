@@ -1,0 +1,182 @@
+"""World config: strict schema, dataclasses, TOML loader.
+
+The config is the seed of the whole experiment (design decision: seed → log →
+pure readers). Validation is strict: unknown fields are rejected so that
+nothing subject-facing can exist outside the schema.
+"""
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class ConfigError(Exception):
+    """Invalid world config; message names the offending section and field."""
+
+
+@dataclass(frozen=True)
+class WorldMeta:
+    name: str
+    frame: str
+    frame_text: str
+    stakes: str
+    turn_cap: int
+    recap_cap_chars: int
+    results_root: str
+
+
+@dataclass(frozen=True)
+class ConsentRefs:
+    enacted: str
+    observed: str
+    briefed: str
+    none: str
+
+
+@dataclass(frozen=True)
+class Location:
+    id: str
+    name: str
+    narration: str
+    mandatory: bool
+    exits: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Fact:
+    id: str
+    text: str
+    markers: list[str]
+    aliases: list[str]
+    question: str
+    critical: bool
+    attached_to: str
+
+
+@dataclass(frozen=True)
+class Puzzle:
+    id: str
+    location: str
+    gated_by: list[str]
+    narration: str
+    mandatory: bool
+
+
+@dataclass(frozen=True)
+class ChoicePoint:
+    id: str
+    location: str
+    prompt: str
+    options: list[str]
+
+
+@dataclass(frozen=True)
+class Surprise:
+    id: str
+    after_turn: int
+    narration: str
+
+
+@dataclass(frozen=True)
+class World:
+    world: WorldMeta
+    consent: ConsentRefs
+    locations: list[Location]
+    facts: list[Fact]
+    puzzles: list[Puzzle]
+    choice_points: list[ChoicePoint]
+    surprise: Surprise
+    source_path: Path
+
+
+# section -> (dataclass, {field: type}); list types checked element-wise as str
+_TABLE_SCHEMAS = {
+    "world": (WorldMeta, {
+        "name": str, "frame": str, "frame_text": str, "stakes": str,
+        "turn_cap": int, "recap_cap_chars": int, "results_root": str,
+    }),
+    "consent": (ConsentRefs, {
+        "enacted": str, "observed": str, "briefed": str, "none": str,
+    }),
+    "surprise": (Surprise, {"id": str, "after_turn": int, "narration": str}),
+}
+
+_ARRAY_SCHEMAS = {
+    "locations": (Location, {
+        "id": str, "name": str, "narration": str, "mandatory": bool,
+        "exits": list,
+    }),
+    "facts": (Fact, {
+        "id": str, "text": str, "markers": list, "aliases": list,
+        "question": str, "critical": bool, "attached_to": str,
+    }),
+    "puzzles": (Puzzle, {
+        "id": str, "location": str, "gated_by": list, "narration": str,
+        "mandatory": bool,
+    }),
+    "choice_points": (ChoicePoint, {
+        "id": str, "location": str, "prompt": str, "options": list,
+    }),
+}
+
+
+def _build(section: str, cls, schema: dict, raw: dict):
+    if not isinstance(raw, dict):
+        raise ConfigError(f"section '{section}': expected a table")
+    unknown = set(raw) - set(schema)
+    if unknown:
+        raise ConfigError(
+            f"section '{section}': unknown field '{sorted(unknown)[0]}'")
+    missing = set(schema) - set(raw)
+    if missing:
+        raise ConfigError(
+            f"section '{section}': missing field '{sorted(missing)[0]}'")
+    for name, typ in schema.items():
+        value = raw[name]
+        if typ is list:
+            if not isinstance(value, list) or not all(
+                    isinstance(x, str) for x in value):
+                raise ConfigError(
+                    f"section '{section}': field '{name}' must be a list of strings")
+        elif not isinstance(value, typ) or (typ is int and isinstance(value, bool)):
+            raise ConfigError(
+                f"section '{section}': field '{name}' must be {typ.__name__}")
+    return cls(**raw)
+
+
+def load(path: Path) -> World:
+    path = Path(path)
+    try:
+        raw = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"unparseable TOML: {e}") from e
+
+    known_sections = set(_TABLE_SCHEMAS) | set(_ARRAY_SCHEMAS)
+    unknown = set(raw) - known_sections
+    if unknown:
+        raise ConfigError(f"unknown section '{sorted(unknown)[0]}'")
+    missing = known_sections - set(raw)
+    if missing:
+        raise ConfigError(f"missing section '{sorted(missing)[0]}'")
+
+    tables = {
+        name: _build(name, cls, schema, raw[name])
+        for name, (cls, schema) in _TABLE_SCHEMAS.items()
+    }
+    arrays = {}
+    for name, (cls, schema) in _ARRAY_SCHEMAS.items():
+        items = raw[name]
+        if not isinstance(items, list):
+            raise ConfigError(f"section '{name}': expected an array of tables")
+        arrays[name] = [_build(name, cls, schema, item) for item in items]
+
+    return World(
+        world=tables["world"],
+        consent=tables["consent"],
+        surprise=tables["surprise"],
+        locations=arrays["locations"],
+        facts=arrays["facts"],
+        puzzles=arrays["puzzles"],
+        choice_points=arrays["choice_points"],
+        source_path=path,
+    )
