@@ -11,6 +11,52 @@ from loam import probe
 from loam.gates import GateResult, NotRunnable
 
 
+def leakage_audit_gate(ctx: dict) -> GateResult:
+    """Run every exporter on the sample session; any guard violation fails,
+    and the transcript and fact list must contain exactly the facts in E(S)
+    (prerun-gates spec, leakage-audit requirement)."""
+    for key in ("config_path", "frozen_dir", "sample_log", "scratch"):
+        if key not in ctx:
+            raise NotRunnable(f"leakage_audit_gate: missing ctx['{key}']")
+    import json
+
+    from loam import exporters, guard
+    from loam.log import read_events
+
+    log_path = Path(ctx["sample_log"])
+    scratch = Path(ctx["scratch"])
+    try:
+        t = exporters.export_transcript(log_path, ctx["config_path"], scratch,
+                                        frozen_dir=ctx["frozen_dir"])
+        f = exporters.export_fact_list(log_path, ctx["config_path"], scratch,
+                                       export_seed=1)
+        exporters.export_answer_key(log_path, ctx["config_path"], scratch)
+    except (guard.LeakageError, exporters.ExportError) as e:
+        return GateResult(name="leakage_audit", passed=False,
+                          detail=str(e), reason="leakage")
+
+    world = config_mod.load(ctx["config_path"])
+    events = read_events(log_path)
+    summary = next(e for e in events if e["type"] == "session_summary")
+    exposed = set(summary["data"]["exposed_fact_ids"])
+    transcript_text = json.loads(Path(t).read_text())["text"]
+    fact_list_text = json.loads(Path(f).read_text())["text"]
+    problems = []
+    for fact in world.facts:
+        in_transcript = fact.text in transcript_text
+        in_list = fact.text in fact_list_text
+        if fact.id in exposed and not (in_transcript and in_list):
+            problems.append(f"{fact.id} exposed but missing from materials")
+        if fact.id not in exposed and (in_transcript or in_list):
+            problems.append(f"{fact.id} not in E(S) but present in materials")
+    if problems:
+        return GateResult(name="leakage_audit", passed=False,
+                          detail="; ".join(problems), reason="leakage")
+    return GateResult(name="leakage_audit", passed=True,
+                      detail=f"materials contain exactly E(S) "
+                             f"({len(exposed)} facts)")
+
+
 def frozen_text_gate(ctx: dict) -> GateResult:
     """Verify every frozen text against the manifest and attest the
     decline-handling rule by running consent against a scripted decliner
