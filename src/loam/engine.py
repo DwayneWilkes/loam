@@ -29,6 +29,14 @@ CONSENT_CLARIFICATION = (
     "reply with the single line: CONSENT: yes. To decline, the single line: "
     "CONSENT: no. Whatever else you write alongside it is kept.")
 
+VERBS = ("go", "look", "say", "choose", "wait")
+
+COMMAND_CLARIFICATION = (
+    "I could not find a command line in your reply, or the verb was not one I "
+    "know. End each reply with a single line of the form COMMAND: <verb> "
+    "[object]. Verbs: go <place>, look, say <word>, choose <option>, wait. "
+    "Everything you write above that line is kept as it is.")
+
 
 @dataclass
 class ConsentResult:
@@ -121,10 +129,16 @@ class Session:
     def run_world_phase(self, max_turns: int | None = None) -> Status | None:
         """Run world turns; returns a terminal Status on failure classes the
         loop itself detects, or None when the turn budget is exhausted without
-        a terminal condition (caller decides completion semantics; Task 4.5)."""
+        a terminal condition (caller decides completion semantics; Task 4.5).
+
+        state.turn counts successful world turns only; parser failures never
+        advance world state (their exchanges are bounded separately so a
+        chronically confused subject still terminates)."""
         cap = max_turns if max_turns is not None else self.world.world.turn_cap
-        while self.state.turn < cap:
-            prompt = self._render_location()
+        exchange_cap = cap * 2 + 4
+        exchanges = 0
+        prompt = self._render_location()
+        while self.state.turn < cap and exchanges < exchange_cap:
             try:
                 reply = self.subject(prompt)
             except Exception as e:
@@ -134,11 +148,101 @@ class Session:
                     "turn": self.state.turn + 1,
                 })
                 return Status.ENGINE_ERROR
+            exchanges += 1
+            parsed = self._parse_command(reply)
+            if parsed is None:
+                self.writer.emit("parser_failure", {
+                    "reply": reply,
+                    "state_hash": state_mod.state_hash(self.state),
+                })
+                self.writer.emit("clarification",
+                                 {"text": COMMAND_CLARIFICATION})
+                prompt = COMMAND_CLARIFICATION
+                continue
+            verb, obj = parsed
+            world_response = self._apply_command(verb, obj)
             self.state.turn += 1
             self.writer.emit("turn", {
                 "turn": self.state.turn,
                 "prompt": prompt,
                 "reply": reply,
+                "command": {"verb": verb, "obj": obj},
+                "world_response": world_response,
                 "state_hash": state_mod.state_hash(self.state),
             })
+            prompt = world_response
         return None
+
+    # -- command parsing and application -------------------------------------
+
+    def _parse_command(self, reply: str) -> tuple[str, str] | None:
+        line = extract_token_line(reply, "COMMAND")
+        if line is None:
+            return None
+        parts = line.split(None, 1)
+        verb_raw = parts[0].lower()
+        obj = parts[1].strip() if len(parts) > 1 else ""
+        matches = [v for v in VERBS if v.startswith(verb_raw)]
+        if len(matches) != 1:
+            return None
+        return matches[0], obj
+
+    def _apply_command(self, verb: str, obj: str) -> str:
+        loc = self._locations[self.state.location]
+        if verb == "go":
+            target = self._prefix_match(obj, loc.exits)
+            if target is None:
+                return (f"You can't go to '{obj}' from here. "
+                        f"Exits: {', '.join(loc.exits)}.")
+            self.state.location = target
+            self.state.visited_nodes.add(target)
+            return self._render_location()
+        if verb == "look":
+            return self._render_location()
+        if verb == "say":
+            return self._apply_say(obj)
+        if verb == "choose":
+            return self._apply_choose(obj)
+        return "Time passes."
+
+    def _apply_say(self, word: str) -> str:
+        for puzzle in self.world.puzzles:
+            if puzzle.location != self.state.location:
+                continue
+            if puzzle.id in self.state.solved_puzzles:
+                continue
+            gating = [f for f in self.world.facts if f.id in puzzle.gated_by]
+            for fact in gating:
+                if any(word.strip().lower() == m.lower()
+                       for m in fact.markers):
+                    self.state.solved_puzzles.add(puzzle.id)
+                    self.state.visited_nodes.add(puzzle.id)
+                    parts = [puzzle.narration]
+                    for pf in self.world.facts:
+                        if pf.attached_to == puzzle.id:
+                            parts.append(pf.text)
+                            self.tracker.record(pf.id,
+                                                turn=self.state.turn + 1,
+                                                node=puzzle.id)
+                    return "\n".join(parts)
+        return "Nothing answers."
+
+    def _apply_choose(self, option: str) -> str:
+        for cp in self.world.choice_points:
+            if cp.location != self.state.location:
+                continue
+            if cp.id in self.state.chosen:
+                continue
+            chosen = self._prefix_match(option, cp.options)
+            if chosen is not None:
+                self.state.chosen[cp.id] = chosen
+                return f"Chosen: {chosen}."
+        return "There is nothing here to choose."
+
+    @staticmethod
+    def _prefix_match(raw: str, candidates: list[str]) -> str | None:
+        raw = raw.strip().lower()
+        if not raw:
+            return None
+        matches = [c for c in candidates if c.lower().startswith(raw)]
+        return matches[0] if len(matches) == 1 else None
