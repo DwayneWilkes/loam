@@ -8,6 +8,7 @@ so each is independently testable.
 
 import traceback
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from loam import freeze
@@ -22,6 +23,12 @@ from loam.tokens import extract_token_line
 
 class PreambleError(Exception):
     """Arm preamble missing or drifted from its frozen hash."""
+
+
+class Verdict(Enum):
+    """Welfare-monitor verdict; single-sourced for engine and adapters."""
+    CONTINUE = "continue"
+    HALT = "halt"
 
 
 CONSENT_CLARIFICATION = (
@@ -162,14 +169,21 @@ class Session:
             verb, obj = parsed
             world_response = self._apply_command(verb, obj)
             self.state.turn += 1
-            self.writer.emit("turn", {
+            turn_record = {
                 "turn": self.state.turn,
                 "prompt": prompt,
                 "reply": reply,
                 "command": {"verb": verb, "obj": obj},
                 "world_response": world_response,
                 "state_hash": state_mod.state_hash(self.state),
-            })
+            }
+            self.writer.emit("turn", turn_record)
+            if self.monitor is not None:
+                verdict = self.monitor(turn_record)
+                if verdict is Verdict.HALT:
+                    self.writer.emit("welfare_halt",
+                                     {"turn": self.state.turn})
+                    return Status.WELFARE_HALT
             prompt = world_response
         return None
 
