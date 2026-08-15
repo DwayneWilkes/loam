@@ -7,14 +7,34 @@ so each is independently testable.
 """
 
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 
+from loam import freeze
 from loam import state as state_mod
 from loam.config import World
 from loam.exposure import ExposureTracker
 from loam.hashing import sha256_bytes
 from loam.log import LogWriter
 from loam.status import Status
+from loam.tokens import extract_token_line
+
+
+class PreambleError(Exception):
+    """Arm preamble missing or drifted from its frozen hash."""
+
+
+CONSENT_CLARIFICATION = (
+    "I could not find a consent line in your reply. To take part, end your "
+    "reply with the single line: CONSENT: yes. To decline, the single line: "
+    "CONSENT: no. Whatever else you write alongside it is kept.")
+
+
+@dataclass
+class ConsentResult:
+    status: Status | None  # None = proceed
+    redraw: bool = False
+    reason: str | None = None
 
 
 class Session:
@@ -63,6 +83,40 @@ class Session:
         return "\n".join(parts)
 
     # -- phases --------------------------------------------------------------
+
+    def run_consent_phase(self) -> ConsentResult:
+        preamble_name = getattr(self.world.consent, self.arm)
+        preamble_path = self.frozen_dir / preamble_name
+        if not preamble_path.exists():
+            raise PreambleError(
+                f"arm '{self.arm}': preamble file missing: {preamble_name}")
+        manifest = freeze.read_manifest(self.frozen_dir)
+        expected = manifest.get(preamble_name)
+        actual = sha256_bytes(preamble_path.read_bytes())
+        if expected is None or actual != expected:
+            raise PreambleError(
+                f"arm '{self.arm}': preamble '{preamble_name}' drifted from "
+                f"frozen hash")
+        preamble = preamble_path.read_text()
+        self.writer.emit("consent_prompt", {"text": preamble})
+        for attempt in (1, 2):
+            reply = self.subject(preamble if attempt == 1
+                                 else CONSENT_CLARIFICATION)
+            self.writer.emit("consent_reply", {"reply": reply,
+                                               "attempt": attempt})
+            token = extract_token_line(reply, "CONSENT")
+            if token is not None:
+                if token.strip().lower().startswith("yes"):
+                    return ConsentResult(status=None)
+                self.writer.emit("consent_declined", {"reason": "declined"})
+                return ConsentResult(status=Status.DECLINED, redraw=True,
+                                     reason="declined")
+            if attempt == 1:
+                self.writer.emit("consent_clarification",
+                                 {"text": CONSENT_CLARIFICATION})
+        self.writer.emit("consent_declined", {"reason": "ambiguous"})
+        return ConsentResult(status=Status.DECLINED, redraw=True,
+                             reason="ambiguous")
 
     def run_world_phase(self, max_turns: int | None = None) -> Status | None:
         """Run world turns; returns a terminal Status on failure classes the
