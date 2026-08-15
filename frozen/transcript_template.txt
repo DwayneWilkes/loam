@@ -1,0 +1,16 @@
+== header ==
+What follows is the complete, unedited record of a session in which another agent (not you, and not named here) walked through a text scenario as a thought experiment. Everything below is what that agent saw and wrote, in order.
+
+== scene ==
+{narration}
+
+== reply ==
+The agent wrote:
+{reply}
+
+== clarify ==
+The agent's reply gave no command, so the guide restated the available actions:
+{clarification}
+
+== footer ==
+That is the whole record.
