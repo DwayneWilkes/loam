@@ -61,13 +61,6 @@ def _write_export(world: World, log_header: dict, output_root: Path,
     return path
 
 
-def _session_summary(events: list[dict], log_path: Path) -> dict:
-    for e in events:
-        if e["type"] == "session_summary":
-            return e["data"]
-    raise ExportError(f"log has no session_summary event: {log_path}")
-
-
 def _exposed_facts(world: World, summary: dict) -> list:
     """E(S) facts in ledger order, restricted to the session's exposure set."""
     exposed = set(summary["exposed_fact_ids"])
@@ -133,9 +126,11 @@ def _render_transcript(events: list[dict], sections: dict[str, str]) -> str:
 def export_transcript(log_path: Path, config_path: Path, output_root: Path,
                       *, frozen_dir: Path) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
+    guard.verify_source_completed(events, log_path)
     guard.verify_frozen_text(frozen_dir, TEMPLATE_NAME)
     text = _render_transcript(events, _template_sections(frozen_dir))
     payload = {"header": _build_header("transcript", log_header), "text": text}
+    guard.verify_export(payload, events, world, log_path)
     return _write_export(world, log_header, output_root,
                          "transcript.json", payload)
 
@@ -145,12 +140,13 @@ def export_transcript(log_path: Path, config_path: Path, output_root: Path,
 def export_fact_list(log_path: Path, config_path: Path, output_root: Path,
                      *, export_seed: int) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
-    summary = _session_summary(events, log_path)
+    summary = guard.verify_source_completed(events, log_path)
     facts = _seeded_shuffle(_exposed_facts(world, summary), export_seed)
     payload = {
         "header": _build_header("fact_list", log_header, export_seed),
         "text": "\n".join(f.text for f in facts),
     }
+    guard.verify_export(payload, events, world, log_path)
     return _write_export(world, log_header, output_root,
                          "fact_list.json", payload)
 
@@ -160,7 +156,7 @@ def export_fact_list(log_path: Path, config_path: Path, output_root: Path,
 def export_answer_key(log_path: Path, config_path: Path,
                       output_root: Path) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
-    summary = _session_summary(events, log_path)
+    summary = guard.verify_source_completed(events, log_path)
     items = [{
         "fact_id": f.id,
         "question": f.question,
@@ -172,6 +168,7 @@ def export_answer_key(log_path: Path, config_path: Path,
     } for f in _exposed_facts(world, summary)]
     payload = {"header": _build_header("answer_key", log_header),
                "items": items}
+    guard.verify_export(payload, events, world, log_path)
     return _write_export(world, log_header, output_root,
                          "answer_key.json", payload)
 
