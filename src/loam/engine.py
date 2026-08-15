@@ -306,3 +306,34 @@ class Session:
             return None
         matches = [c for c in candidates if c.lower().startswith(raw)]
         return matches[0] if len(matches) == 1 else None
+
+
+class MaterialsSession(Session):
+    """Observed/briefed/none arms: same consent, recap, log, and status
+    machinery as the world session, with material presentation replacing the
+    world loop (session-engine spec, materials-sessions requirement)."""
+
+    def __init__(self, *, material_path: Path | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self.material_path = Path(material_path) if material_path else None
+        self._mandatory = set()  # no world traversal in materials sessions
+
+    def run(self) -> Status:
+        import json
+
+        consent = self.run_consent_phase()
+        if consent.status is not None:
+            return self._finish(consent.status)
+        if self.arm != "none":
+            material = json.loads(self.material_path.read_text())
+            header = material["header"]
+            self.writer.emit("material_presented", {
+                "kind": header.get("kind"),
+                "source_session_id": header.get("session_id"),
+                "config_hash": header.get("config_hash"),
+                "format_version": header.get("format_version"),
+            })
+            ack = self.subject(material["text"])
+            self.writer.emit("material_ack", {"reply": ack})
+            self.run_recap_phase(Status.COMPLETED)
+        return self._finish(Status.COMPLETED)
