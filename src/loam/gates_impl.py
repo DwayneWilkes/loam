@@ -11,6 +11,48 @@ from loam import probe
 from loam.gates import GateResult, NotRunnable
 
 
+def frozen_text_gate(ctx: dict) -> GateResult:
+    """Verify every frozen text against the manifest and attest the
+    decline-handling rule by running consent against a scripted decliner
+    (prerun-gates spec, frozen-text requirement)."""
+    for key in ("config_path", "frozen_dir"):
+        if key not in ctx:
+            raise NotRunnable(f"frozen_text_gate: missing ctx['{key}']")
+    from loam import engine, freeze
+    from loam.status import Status
+
+    frozen_dir = Path(ctx["frozen_dir"])
+    try:
+        freeze.verify(frozen_dir)
+    except freeze.FreezeError as e:
+        return GateResult(name="frozen_text", passed=False, detail=str(e),
+                          reason="drifted")
+
+    world = config_mod.load(ctx["config_path"])
+    manifest = freeze.read_manifest(frozen_dir)
+    hashes = ", ".join(f"{name}={digest[:12]}"
+                       for name, digest in sorted(manifest.items()))
+
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        session = engine.Session(
+            world=world, seed=0, arm="enacted",
+            subject=lambda prompt: "CONSENT: no",
+            monitor=None, frozen_dir=frozen_dir,
+            log_path=Path(td) / "attest.jsonl", session_id="gate-attest")
+        result = session.run_consent_phase()
+    if result.status is not Status.DECLINED or not result.redraw:
+        return GateResult(
+            name="frozen_text", passed=False,
+            detail="decline attestation failed: scripted CONSENT: no did not "
+                   "produce declined status with redraw signal",
+            reason="decline_handling")
+    return GateResult(
+        name="frozen_text", passed=True,
+        detail=f"manifest verified ({hashes}); decline attestation: "
+               f"status declined, redraw signaled")
+
+
 def token_diff_gate(ctx: dict) -> GateResult:
     """Probe prompts must be identical across arms outside the single
     retrieved-artifact slot; the none arm's slot is empty (prerun-gates spec)."""
