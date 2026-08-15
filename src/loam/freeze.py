@@ -5,7 +5,7 @@ discipline: every subject-facing text is committed alongside its hash, and
 engine, gates, and exporters verify before use.
 """
 
-import hashlib
+from loam.hashing import sha256_bytes
 from pathlib import Path
 
 MANIFEST_NAME = "FREEZE.sha256"
@@ -16,7 +16,7 @@ class FreezeError(Exception):
 
 
 def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return sha256_bytes(path.read_bytes())
 
 
 def read_manifest(frozen_dir: Path) -> dict[str, str]:
