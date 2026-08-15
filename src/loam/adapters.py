@@ -60,14 +60,16 @@ def stalled(log_path: Path, threshold_seconds: float) -> bool:
 
 
 def http_ollama_send(base_url: str, model: str,
-                     timeout_seconds: float = 120.0):
+                     timeout_seconds: float = 120.0,
+                     num_predict: int | None = None):
     """Default HTTP transport for an Ollama-shaped endpoint. Returned callable
     is what RetryingSubject wraps; kept thin so all logic above it is tested."""
 
     def send(prompt: str) -> str:
-        payload = json.dumps({
-            "model": model, "prompt": prompt, "stream": False,
-        }).encode("utf-8")
+        body: dict = {"model": model, "prompt": prompt, "stream": False}
+        if num_predict is not None:
+            body["options"] = {"num_predict": num_predict}
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             f"{base_url.rstrip('/')}/api/generate", data=payload,
             headers={"Content-Type": "application/json"})
