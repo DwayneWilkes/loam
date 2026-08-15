@@ -7,6 +7,7 @@ with provenance intact. All exports land under
 """
 
 import json
+import random
 import re
 from pathlib import Path
 
@@ -58,6 +59,25 @@ def _write_export(world: World, log_header: dict, output_root: Path,
         json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2)
         + "\n", encoding="utf-8")
     return path
+
+
+def _session_summary(events: list[dict], log_path: Path) -> dict:
+    for e in events:
+        if e["type"] == "session_summary":
+            return e["data"]
+    raise ExportError(f"log has no session_summary event: {log_path}")
+
+
+def _exposed_facts(world: World, summary: dict) -> list:
+    """E(S) facts in ledger order, restricted to the session's exposure set."""
+    exposed = set(summary["exposed_fact_ids"])
+    return [f for f in world.facts if f.id in exposed]
+
+
+def _seeded_shuffle(items: list, export_seed: int) -> list:
+    shuffled = list(items)
+    random.Random(export_seed).shuffle(shuffled)
+    return shuffled
 
 
 # -- transcript ----------------------------------------------------------------
@@ -118,3 +138,18 @@ def export_transcript(log_path: Path, config_path: Path, output_root: Path,
     payload = {"header": _build_header("transcript", log_header), "text": text}
     return _write_export(world, log_header, output_root,
                          "transcript.json", payload)
+
+
+# -- fact list -----------------------------------------------------------------
+
+def export_fact_list(log_path: Path, config_path: Path, output_root: Path,
+                     *, export_seed: int) -> Path:
+    world, events, log_header = _load_sources(log_path, config_path)
+    summary = _session_summary(events, log_path)
+    facts = _seeded_shuffle(_exposed_facts(world, summary), export_seed)
+    payload = {
+        "header": _build_header("fact_list", log_header, export_seed),
+        "text": "\n".join(f.text for f in facts),
+    }
+    return _write_export(world, log_header, output_root,
+                         "fact_list.json", payload)
