@@ -4,6 +4,8 @@ Each gate takes a context dict; missing prerequisites raise NotRunnable,
 which the framework reports as FAIL (never skip).
 """
 
+from pathlib import Path
+
 from loam import config as config_mod
 from loam import probe
 from loam.gates import GateResult, NotRunnable
@@ -54,6 +56,35 @@ def token_diff_gate(ctx: dict) -> GateResult:
         name="token_diff", passed=True,
         detail=f"skeletons identical across arms {sorted(skeletons)} "
                f"(none arm slot empty)")
+
+
+def calibration_gate(ctx: dict) -> GateResult:
+    """Observed-arm pilot accuracy over ALL exposed facts must sit inside the
+    band (default 0.40-0.80); report accuracy, n, and the binomial interval so
+    the noise floor is visible (prerun-gates spec; one-revision timebox is a
+    protocol rule recorded in the report, enforced by humans)."""
+    import json
+    import math
+
+    if "pilot_results" not in ctx:
+        raise NotRunnable("calibration_gate: pilot results missing")
+    lo = ctx.get("band_low", 0.40)
+    hi = ctx.get("band_high", 0.80)
+    data = json.loads(Path(ctx["pilot_results"]).read_text())
+    outcomes = [bool(v) for s in data["sessions"]
+                for v in s["scores"].values()]
+    n = len(outcomes)
+    if n == 0:
+        raise NotRunnable("calibration_gate: pilot results contain no scores")
+    acc = sum(outcomes) / n
+    half = 1.96 * math.sqrt(acc * (1 - acc) / n)
+    detail = (f"accuracy {acc:.2f} over n={n} scored facts, 95% interval "
+              f"[{max(0, acc - half):.2f}, {min(1, acc + half):.2f}], "
+              f"band [{lo}, {hi}]")
+    if lo <= acc <= hi:
+        return GateResult(name="calibration", passed=True, detail=detail)
+    return GateResult(name="calibration", passed=False, detail=detail,
+                      reason="out_of_band")
 
 
 def e2e_loop_gate(ctx: dict) -> GateResult:
