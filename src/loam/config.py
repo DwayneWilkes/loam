@@ -5,9 +5,19 @@ pure readers). Validation is strict: unknown fields are rejected so that
 nothing subject-facing can exist outside the schema.
 """
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+FRAME_KINDS = ("thought-experiment", "real")
+
+# Subject-identity assignment patterns; ordinary second person is permitted.
+# Case matters on the name: "you are asked..." passes, "you are Thargrim" fails.
+_IDENTITY_PATTERNS = [
+    re.compile(r"\b[Yy]ou are (?:(?:the|a|an) )?(?:[a-z]+ ){0,2}[A-Z][a-z]+"),
+    re.compile(r"\b[Yy]our name is\b"),
+]
 
 
 class ConfigError(Exception):
@@ -176,6 +186,40 @@ def _validate_reachability(facts: list[Fact], locations: list[Location],
                 f"non-mandatory node '{f.attached_to}'")
 
 
+def _validate_frame(meta: WorldMeta) -> None:
+    if meta.frame not in FRAME_KINDS:
+        raise ConfigError(
+            f"section 'world': field 'frame' must be one of {FRAME_KINDS}")
+    if not meta.frame_text.strip():
+        raise ConfigError("section 'world': field 'frame_text' must be non-empty")
+
+
+def _validate_gate_refs(puzzles: list[Puzzle], facts: list[Fact]) -> None:
+    fact_ids = {f.id for f in facts}
+    for p in puzzles:
+        for fid in p.gated_by:
+            if fid not in fact_ids:
+                raise ConfigError(
+                    f"section 'puzzles': puzzle '{p.id}' gated by unknown "
+                    f"fact '{fid}'")
+
+
+def _validate_identity_lint(meta: WorldMeta, locations, puzzles,
+                            choice_points, surprise: Surprise) -> None:
+    templates = [("world", "frame_text", meta.frame_text)]
+    templates += [("locations", loc.id, loc.narration) for loc in locations]
+    templates += [("puzzles", p.id, p.narration) for p in puzzles]
+    templates += [("choice_points", c.id, c.prompt) for c in choice_points]
+    templates.append(("surprise", surprise.id, surprise.narration))
+    for section, name, text in templates:
+        for pattern in _IDENTITY_PATTERNS:
+            m = pattern.search(text)
+            if m:
+                raise ConfigError(
+                    f"section '{section}': template '{name}' assigns the "
+                    f"subject an identity: '{m.group(0)}'")
+
+
 def load(path: Path) -> World:
     path = Path(path)
     try:
@@ -204,6 +248,11 @@ def load(path: Path) -> World:
 
     _validate_ledger(arrays["facts"])
     _validate_reachability(arrays["facts"], arrays["locations"], arrays["puzzles"])
+    _validate_frame(tables["world"])
+    _validate_gate_refs(arrays["puzzles"], arrays["facts"])
+    _validate_identity_lint(tables["world"], arrays["locations"],
+                            arrays["puzzles"], arrays["choice_points"],
+                            tables["surprise"])
 
     return World(
         world=tables["world"],
