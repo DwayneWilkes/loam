@@ -162,6 +162,7 @@ class Session:
             if parsed is None:
                 self.writer.emit("parser_failure", {
                     "reply": reply,
+                    "prompt": prompt,
                     "state_hash": state_mod.state_hash(self.state),
                 })
                 self.writer.emit("clarification",

@@ -119,9 +119,16 @@ def _render_transcript(events: list[dict], sections: dict[str, str]) -> str:
     turns = [e for e in events if e["type"] == "turn"]
     if not turns:
         raise ExportError("log contains no turn events to render")
+    # Opening scene = the first prompt the subject actually saw, whether the
+    # first exchange parsed or not (GAPS G2: parser_failure events carry
+    # their prompt so an opening parse failure cannot erase the opening
+    # narration from the observed arm's record).
+    first_prompted = next(e for e in events
+                          if e["type"] in ("turn", "parser_failure"))
     blocks = [
         sections["header"],
-        _fill(sections["scene"], "narration", turns[0]["data"]["prompt"]),
+        _fill(sections["scene"], "narration",
+              first_prompted["data"]["prompt"]),
     ]
     last_index = turns[-1]["index"]
     for i, e in enumerate(events):
@@ -135,6 +142,8 @@ def _render_transcript(events: list[dict], sections: dict[str, str]) -> str:
             if nxt is None or nxt["type"] != "clarification":
                 raise ExportError(
                     "parser_failure without a following clarification event")
+            blocks.append(_fill(sections["reply"], "reply",
+                                e["data"]["reply"]))
             blocks.append(_fill(sections["clarify"], "clarification",
                                 nxt["data"]["text"]))
     blocks.append(sections["footer"])
