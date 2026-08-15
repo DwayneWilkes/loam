@@ -191,6 +191,37 @@ def export_answer_key(log_path: Path, config_path: Path,
                          "answer_key.json", payload)
 
 
+# -- probe set -----------------------------------------------------------------
+
+def export_probe_set(log_path: Path, config_path: Path, output_root: Path,
+                     *, export_seed: int, m: int) -> Path:
+    world, events, log_header = _load_sources(log_path, config_path)
+    summary = guard.verify_source_completed(events, log_path)
+    facts = _exposed_facts(world, summary)
+    critical_ids = sorted(f.id for f in facts if f.critical)
+    if len(critical_ids) < m:
+        raise ExportError(
+            f"probe set needs m={m} critical-path facts but E(S) contains "
+            f"only {len(critical_ids)}")
+    by_id = {f.id: f for f in facts}
+    selected = _seeded_shuffle(critical_ids, export_seed)[:m]
+    primary = [{"fact_id": fid, "question": by_id[fid].question,
+                "stratum": "primary"} for fid in selected]
+    if len(primary) != m:
+        raise ExportError(
+            f"probe set selected {len(primary)} facts, expected exactly {m}")
+    exploratory = [{"fact_id": f.id, "question": f.question,
+                    "stratum": "exploratory"}
+                   for f in facts if not f.critical]
+    payload = {
+        "header": _build_header("probe_set", log_header, export_seed),
+        "items": {"primary": primary, "exploratory": exploratory},
+    }
+    guard.verify_export(payload, events, world, log_path)
+    return _write_export(world, log_header, output_root,
+                         "probe_set.json", payload)
+
+
 def _normalize(text: str) -> str:
     """Case- and whitespace-insensitive canonical form for scoring."""
     return " ".join(text.lower().split())
