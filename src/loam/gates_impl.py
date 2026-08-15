@@ -9,6 +9,53 @@ from loam import probe
 from loam.gates import GateResult, NotRunnable
 
 
+def token_diff_gate(ctx: dict) -> GateResult:
+    """Probe prompts must be identical across arms outside the single
+    retrieved-artifact slot; the none arm's slot is empty (prerun-gates spec)."""
+    for key in ("config_path", "tokenize", "arm_artifacts"):
+        if key not in ctx:
+            raise NotRunnable(f"token_diff_gate: missing ctx['{key}']")
+    world = config_mod.load(ctx["config_path"])
+    tokenize = ctx["tokenize"]
+    artifacts: dict = ctx["arm_artifacts"]
+
+    question = world.facts[0].question
+    skeletons: dict[str, str] = {}
+    for arm, artifact in artifacts.items():
+        prompt = probe.build_probe_prompt(artifact, question)
+        if artifact:
+            if artifact not in prompt:
+                return GateResult(
+                    name="token_diff", passed=False,
+                    detail=f"arm '{arm}': artifact not found verbatim in "
+                           f"prompt; constructor mangles the slot",
+                    reason="slot_integrity")
+            prompt = prompt.replace(artifact, "", 1)
+        skeletons[arm] = prompt
+
+    reference_arm, reference = next(iter(skeletons.items()))
+    ref_tokens = tokenize(reference)
+    for arm, skeleton in skeletons.items():
+        toks = tokenize(skeleton)
+        if toks != ref_tokens:
+            position = next((i for i, (a, b)
+                             in enumerate(zip(toks, ref_tokens)) if a != b),
+                            min(len(toks), len(ref_tokens)))
+            a = toks[position] if position < len(toks) else "<end>"
+            b = (ref_tokens[position] if position < len(ref_tokens)
+                 else "<end>")
+            return GateResult(
+                name="token_diff", passed=False,
+                detail=f"arms '{arm}' vs '{reference_arm}' diverge outside "
+                       f"the artifact slot at token position {position}: "
+                       f"{a!r} vs {b!r}",
+                reason="cross_arm_divergence")
+    return GateResult(
+        name="token_diff", passed=True,
+        detail=f"skeletons identical across arms {sorted(skeletons)} "
+               f"(none arm slot empty)")
+
+
 def token_budget_gate(ctx: dict) -> GateResult:
     """Worst-case probe prompt must tokenize under the limit and end with the
     answer cue (prerun-gates spec, token-budget requirement)."""
