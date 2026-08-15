@@ -233,6 +233,15 @@ class Session:
         })
         return stored
 
+    def run(self) -> Status:
+        """Full session: consent, world loop, recap."""
+        consent = self.run_consent_phase()
+        if consent.status is not None:
+            return self._finish(consent.status)
+        status = self.run_world_phase()
+        self.run_recap_phase(status)
+        return status
+
     # -- command parsing and application -------------------------------------
 
     def _parse_command(self, reply: str) -> tuple[str, str] | None:
