@@ -1,0 +1,77 @@
+"""Runner-side adapters: the layer that owns real-world failure.
+
+Retry policy lives HERE, not in the engine: the adapter retries transient
+failures internally and raises only when exhausted, at which point the engine
+maps the exception to a terminal engine_error (session-engine spec). The
+monitor wrapper turns a hung welfare monitor into a logged monitor_timeout
+that always CONTINUEs (design risk table: welfare gating must never silently
+become the bottleneck, and a timeout must never count as a halt).
+"""
+
+import json
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+from pathlib import Path
+
+from loam.engine import Verdict
+
+
+class RetryingSubject:
+    def __init__(self, send, retries: int = 2, backoff_seconds: float = 1.0):
+        self._send = send
+        self._retries = retries
+        self._backoff = backoff_seconds
+
+    def __call__(self, prompt: str) -> str:
+        attempt = 0
+        while True:
+            try:
+                return self._send(prompt)
+            except Exception:
+                if attempt >= self._retries:
+                    raise
+                attempt += 1
+                if self._backoff:
+                    time.sleep(self._backoff * attempt)
+
+
+class TimeoutMonitor:
+    def __init__(self, monitor, timeout_seconds: float, on_timeout):
+        self._monitor = monitor
+        self._timeout = timeout_seconds
+        self._on_timeout = on_timeout
+        self._pool = ThreadPoolExecutor(max_workers=1)
+
+    def __call__(self, turn_record) -> Verdict:
+        future = self._pool.submit(self._monitor, turn_record)
+        try:
+            return future.result(timeout=self._timeout)
+        except FuturesTimeout:
+            self._on_timeout()
+            return Verdict.CONTINUE
+
+
+def stalled(log_path: Path, threshold_seconds: float) -> bool:
+    """Endpoint-silence watchdog: a session log unmodified past the threshold
+    is flagged (the wsl2 silent-death pattern; watch-side observation)."""
+    age = time.time() - Path(log_path).stat().st_mtime
+    return age > threshold_seconds
+
+
+def http_ollama_send(base_url: str, model: str,
+                     timeout_seconds: float = 120.0):
+    """Default HTTP transport for an Ollama-shaped endpoint. Returned callable
+    is what RetryingSubject wraps; kept thin so all logic above it is tested."""
+
+    def send(prompt: str) -> str:
+        payload = json.dumps({
+            "model": model, "prompt": prompt, "stream": False,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{base_url.rstrip('/')}/api/generate", data=payload,
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+            return json.loads(resp.read())["response"]
+
+    return send
