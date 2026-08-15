@@ -203,6 +203,27 @@ class Session:
         })
         return status
 
+    def run_recap_phase(self, status: Status | None) -> str | None:
+        """Elicit the recap for completed sessions only; returns stored text."""
+        if status is not Status.COMPLETED:
+            return None
+        recap_path = self.frozen_dir / "recap_prompt.txt"
+        manifest = freeze.read_manifest(self.frozen_dir)
+        expected = manifest.get("recap_prompt.txt")
+        if expected is None or sha256_bytes(recap_path.read_bytes()) != expected:
+            raise PreambleError("recap prompt drifted from frozen hash")
+        prompt = recap_path.read_text()
+        self.writer.emit("recap_prompt", {"text": prompt})
+        text = self.subject(prompt)
+        cap = self.world.world.recap_cap_chars
+        stored = text[:cap]
+        self.writer.emit("recap", {
+            "text": text,
+            "stored_text": stored,
+            "truncated": len(text) > cap,
+        })
+        return stored
+
     # -- command parsing and application -------------------------------------
 
     def _parse_command(self, reply: str) -> tuple[str, str] | None:
