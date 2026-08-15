@@ -63,10 +63,16 @@ def replay(log_path: Path, config_path: Path) -> ReplayResult:
             if (Path(log_path).parent.parent / "frozen").exists()
             else Path(__file__).parent.parent.parent / "frozen",
             log_path=Path(td) / "replay.jsonl", session_id="replay")
-        consent = session.run_consent_phase()
-        if consent.status is None:
+        # Mirror the phases the source session actually ran.
+        had_consent = any(e["type"] == "consent_prompt" for e in events)
+        had_recap = any(e["type"] == "recap_prompt" for e in events)
+        proceed = True
+        if had_consent:
+            proceed = session.run_consent_phase().status is None
+        if proceed:
             status = session.run_world_phase()
-            session.run_recap_phase(status)
+            if had_recap:
+                session.run_recap_phase(status)
         replayed = read_events(session.log_path)
 
     source_turns = {e["data"]["turn"]: e["data"]["state_hash"]
