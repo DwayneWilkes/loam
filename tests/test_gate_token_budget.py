@@ -38,7 +38,7 @@ def test_under_budget_passes():
 
 def test_wrong_final_position_fails(monkeypatch):
     def bad_builder(artifact, question):
-        return f"Question: {question}\nAnswer:\nRetrieved: {artifact}"
+        return f"Question: {question}\nAnswer:\nRetrieved memory follows."
 
     monkeypatch.setattr(probe, "build_probe_prompt", bad_builder)
     result = token_budget_gate(ctx(limit=100_000))
