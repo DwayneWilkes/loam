@@ -144,6 +144,22 @@ def _build(section: str, cls, schema: dict, raw: dict):
     return cls(**raw)
 
 
+def _validate_ledger(facts: list[Fact]) -> None:
+    seen_ids: dict[str, str] = {}
+    for f in facts:
+        if f.id in seen_ids:
+            raise ConfigError(f"section 'facts': duplicate fact id '{f.id}'")
+        seen_ids[f.id] = f.id
+    marker_owner: dict[str, str] = {}
+    for f in facts:
+        for m in f.markers:
+            if m in marker_owner:
+                raise ConfigError(
+                    f"section 'facts': marker '{m}' shared by "
+                    f"'{marker_owner[m]}' and '{f.id}'")
+            marker_owner[m] = f.id
+
+
 def load(path: Path) -> World:
     path = Path(path)
     try:
@@ -169,6 +185,8 @@ def load(path: Path) -> World:
         if not isinstance(items, list):
             raise ConfigError(f"section '{name}': expected an array of tables")
         arrays[name] = [_build(name, cls, schema, item) for item in items]
+
+    _validate_ledger(arrays["facts"])
 
     return World(
         world=tables["world"],
