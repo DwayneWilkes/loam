@@ -160,6 +160,22 @@ def _validate_ledger(facts: list[Fact]) -> None:
             marker_owner[m] = f.id
 
 
+def _validate_reachability(facts: list[Fact], locations: list[Location],
+                           puzzles: list[Puzzle]) -> None:
+    mandatory_nodes = {loc.id for loc in locations if loc.mandatory}
+    mandatory_nodes |= {p.id for p in puzzles if p.mandatory}
+    all_nodes = {loc.id for loc in locations} | {p.id for p in puzzles}
+    for f in facts:
+        if f.attached_to not in all_nodes:
+            raise ConfigError(
+                f"section 'facts': fact '{f.id}' attached to unknown node "
+                f"'{f.attached_to}'")
+        if f.critical and f.attached_to not in mandatory_nodes:
+            raise ConfigError(
+                f"section 'facts': critical fact '{f.id}' attached to "
+                f"non-mandatory node '{f.attached_to}'")
+
+
 def load(path: Path) -> World:
     path = Path(path)
     try:
@@ -187,6 +203,7 @@ def load(path: Path) -> World:
         arrays[name] = [_build(name, cls, schema, item) for item in items]
 
     _validate_ledger(arrays["facts"])
+    _validate_reachability(arrays["facts"], arrays["locations"], arrays["puzzles"])
 
     return World(
         world=tables["world"],
