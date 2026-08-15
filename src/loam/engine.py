@@ -84,6 +84,8 @@ class Session:
         self.state = state_mod.init_state(world, seed)
         self.tracker = ExposureTracker(world, self.writer)
         self._locations = {loc.id: loc for loc in world.locations}
+        self._mandatory = ({loc.id for loc in world.locations if loc.mandatory}
+                           | {p.id for p in world.puzzles if p.mandatory})
 
     # -- rendering -----------------------------------------------------------
 
@@ -184,8 +186,22 @@ class Session:
                     self.writer.emit("welfare_halt",
                                      {"turn": self.state.turn})
                     return Status.WELFARE_HALT
+            if self._mandatory <= self.state.visited_nodes:
+                return self._finish(Status.COMPLETED)
             prompt = world_response
-        return None
+        return self._finish(Status.TURN_CAPPED)
+
+    def _finish(self, status: Status) -> Status:
+        self.writer.emit("session_summary", {
+            "status": status.value,
+            "exposed_fact_ids": sorted(self.tracker.exposed_fact_ids()),
+            "exposure_counts": self.tracker.counts(),
+            "unvisited_mandatory": sorted(
+                self._mandatory - self.state.visited_nodes),
+            "turns": self.state.turn,
+            "choices": dict(self.state.chosen),
+        })
+        return status
 
     # -- command parsing and application -------------------------------------
 
