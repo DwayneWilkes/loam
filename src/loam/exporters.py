@@ -13,6 +13,7 @@ from pathlib import Path
 
 from loam import guard
 from loam.config import World, load
+from loam.hashing import sha256_bytes
 from loam.log import read_events
 
 FORMAT_VERSION = "1"
@@ -30,7 +31,24 @@ def _load_sources(log_path: Path, config_path: Path):
     events = read_events(Path(log_path))
     if not events or events[0]["type"] != "header":
         raise ExportError(f"log has no header line: {log_path}")
-    return world, events, events[0]["data"]
+    log_header = events[0]["data"]
+    config_hash = sha256_bytes(Path(config_path).read_bytes())
+    if config_hash != log_header["config_hash"]:
+        raise ExportError(
+            f"config hash mismatch: log was written against "
+            f"'{log_header['config_hash']}', config file '{config_path}' "
+            f"hashes to '{config_hash}'")
+    return world, events, log_header
+
+
+def verify_export_header(header: dict, expected_config_hash: str) -> None:
+    """Consumer-side check: reject an export whose config hash does not
+    match the config the consumer expects."""
+    actual = header.get("config_hash")
+    if actual != expected_config_hash:
+        raise ExportError(
+            f"config hash mismatch: export carries '{actual}', "
+            f"expected '{expected_config_hash}'")
 
 
 def _build_header(kind: str, log_header: dict, export_seed: int | None = None):
