@@ -85,3 +85,27 @@ def test_tampered_template_aborts_before_render(tmp_path):
                                     frozen_dir=frozen_copy)
     assert "transcript_template.txt" in str(exc.value)
     assert not out_root.exists()
+
+
+def test_first_exchange_parser_failure_keeps_opening_scene(tmp_path):
+    """GAPS G2: arm-exporters/Third-person transcript render/Parser failures
+    included — the opening narration must survive an opening parse failure."""
+    from tests.test_engine_loop import make_session, scripted
+
+    s = make_session(tmp_path, scripted([
+        "I muse at length with no command at all.",
+        "Right.\nCOMMAND: go shelter",
+        "COMMAND: say Ostrevin",
+        "A recap.",
+    ]), session_id="g2")
+    status = s.run_world_phase()
+    s.run_recap_phase(status)
+
+    from loam.exporters import export_transcript
+
+    out = export_transcript(tmp_path / "g2.jsonl", FIXTURE,
+                            tmp_path / "exports", frozen_dir=FROZEN)
+    text = __import__("json").loads(out.read_text())["text"]
+    assert "grey shoreline under fog" in text  # opening narration survived
+    assert "I muse at length" in text          # failed reply rendered verbatim
+    assert text.count("restated the available actions") == 1
