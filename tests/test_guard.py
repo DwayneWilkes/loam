@@ -91,3 +91,5 @@ def test_marker_absent_from_ledger_aborts():
         guard.verify_export(payload, events, world, log)
     assert exc.value.violation == "unknown_marker"
     assert "Zzyzx" in str(exc.value)
+
+# Scenarios covered: Out-of-exposure fact aborts export

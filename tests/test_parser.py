@@ -64,3 +64,5 @@ def test_invalid_target_is_world_response_not_parser_failure(tmp_path):
     turns = [e for e in events if e["type"] == "turn"]
     assert "can't" in turns[0]["data"]["world_response"].lower()
     assert s.state.location == "shore"
+
+# Scenarios covered: Command line executes, prose rides along; Missing command line clarifies without state change

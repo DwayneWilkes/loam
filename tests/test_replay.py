@@ -30,3 +30,5 @@ def test_wrong_config_refused_before_processing(tmp_path):
     with pytest.raises(replay.ReplayError) as err:
         replay.replay(log_path, altered)
     assert "config" in str(err.value).lower()
+
+# Scenarios covered: Wrong config refused

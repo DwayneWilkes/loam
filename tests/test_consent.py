@@ -70,3 +70,5 @@ def test_tampered_preamble_refuses_naming_arm(tmp_path):
     with pytest.raises(engine.PreambleError) as err:
         s.run_consent_phase()
     assert "enacted" in str(err.value)
+
+# Scenarios covered: Decline ends session before world content; Hedged assent is assent; Tampered preamble refuses to run

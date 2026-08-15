@@ -41,3 +41,5 @@ def test_explicit_empty_alias_list_permitted(tmp_path):
     d["facts"][2]["aliases"] = []
     world = config.load(write_config(tmp_path, d))
     assert world.facts[2].aliases == []
+
+# Scenarios covered: Fact without alias list rejected; Fact without cued-recall question rejected

@@ -42,3 +42,5 @@ def test_no_monitor_recorded_in_header_and_session_runs(tmp_path):
     events = read_lines(s.log_path)
     assert events[0]["data"]["welfare_monitor"] == "none"
     assert len([e for e in events if e["type"] == "turn"]) == 3
+
+# Scenarios covered: No monitor means no welfare gating

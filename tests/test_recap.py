@@ -48,3 +48,5 @@ def test_non_completed_session_gets_no_recap(tmp_path):
     s.run_recap_phase(status)
     events = read_lines(s.log_path)
     assert not [e for e in events if e["type"].startswith("recap")]
+
+# Scenarios covered: Recap captured with cap enforcement

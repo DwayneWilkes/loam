@@ -40,3 +40,5 @@ def test_turn_cap_with_unvisited_nodes(tmp_path):
     assert "P1" in summary["unvisited_mandatory"]
     # partial exposure set: F1/F2 were exposed at the shore render
     assert "F3" not in summary["exposed_fact_ids"]
+
+# Scenarios covered: Completion flag on critical path; Turn cap with unvisited nodes

@@ -109,3 +109,5 @@ def test_first_exchange_parser_failure_keeps_opening_scene(tmp_path):
     assert "grey shoreline under fog" in text  # opening narration survived
     assert "I muse at length" in text          # failed reply rendered verbatim
     assert text.count("restated the available actions") == 1
+
+# Scenarios covered: Render is deterministic and recap-free; Body is third-person throughout; Parser failures included

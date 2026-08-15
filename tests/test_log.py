@@ -60,3 +60,5 @@ def test_mismatched_session_append_refused(tmp_path):
     with pytest.raises(log.LogError):
         log.LogWriter.append_to(w.path, session_id="OTHER")
     assert w.path.read_text() == before  # nothing written
+
+# Scenarios covered: Header first, indices monotonic

@@ -42,3 +42,5 @@ def test_declarative_lines_only(tmp_path):
         assert line in canonical  # bare canonical declarative, no connectives
         assert re.match(r"^\s*\d+[.)]", line) is None  # no numbering prose
         assert re.search(r"\byou\b|\byour\b", line, re.IGNORECASE) is None
+
+# Scenarios covered: Exactly-once and seed-stable

@@ -86,3 +86,5 @@ def test_missing_section_named(tmp_path):
     with pytest.raises(config.ConfigError) as err:
         config.load(write_config(tmp_path, d))
     assert "consent" in str(err.value)
+
+# Scenarios covered: Invalid config rejected with named field

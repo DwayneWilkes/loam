@@ -43,3 +43,5 @@ def test_unknown_fact_id_rejected(tmp_path):
     except exposure.ExposureError:
         raised = True
     assert raised
+
+# Scenarios covered: Unrendered facts have no exposure events

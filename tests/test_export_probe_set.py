@@ -145,3 +145,5 @@ def test_fewer_critical_than_m_raises(tmp_path):
         exporters.export_probe_set(log, config, root, export_seed=7, m=10)
     assert "5" in str(exc.value) and "10" in str(exc.value)
     assert not root.exists()
+
+# Scenarios covered: Exactly-m, critical-path-only, seed-stable

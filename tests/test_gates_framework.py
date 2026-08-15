@@ -49,3 +49,5 @@ def test_all_pass_exit_zero(tmp_path):
     report = gates.run_gates([passing_gate], ctx={},
                              report_path=tmp_path / "report.json")
     assert report.passed is True and report.exit_code == 0
+
+# Scenarios covered: Any failure fails the command

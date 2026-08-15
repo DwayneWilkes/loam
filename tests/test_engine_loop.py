@@ -77,3 +77,5 @@ def _first_then(first_subject, then_subject):
         return then_subject(prompt)
 
     return subject
+
+# Scenarios covered: Endpoint failure is a mechanical exclusion

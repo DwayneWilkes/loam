@@ -62,3 +62,5 @@ def test_ordinary_second_person_narration_allowed(tmp_path):
     d = load_fixture_dict()
     d["locations"][0]["narration"] = "You find a path leading inland; you can hear water."
     config.load(write_config(tmp_path, d))  # should not raise
+
+# Scenarios covered: Missing frame rejected

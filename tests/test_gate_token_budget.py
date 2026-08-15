@@ -53,3 +53,5 @@ def test_canonical_prompt_ends_with_answer_cue():
     assert p_none.endswith(probe.ANSWER_CUE)
     # none-arm prompt differs from artifact prompt only in the artifact slot
     assert p.replace("some recap", "") == p_none
+
+# Scenarios covered: Over-budget worst case fails

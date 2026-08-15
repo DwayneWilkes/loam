@@ -80,3 +80,5 @@ def test_declined_materials_session_stops(tmp_path):
     assert status is Status.DECLINED
     events = read_lines(s.log_path)
     assert "material_presented" not in {e["type"] for e in events}
+
+# Scenarios covered: Observed arm runs the shared machinery; None arm gets no material and no recap
