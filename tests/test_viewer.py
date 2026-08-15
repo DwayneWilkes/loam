@@ -74,7 +74,9 @@ def completed_session_events(recap_text="The bell was called Harlveg."):
 
 
 def render(tmp_path, events, name="view.html"):
-    log = write_log(tmp_path / "s1.jsonl", events)
+    results = tmp_path / "results"
+    results.mkdir(exist_ok=True)
+    log = write_log(results / "s1.jsonl", events)
     out_dir = tmp_path / "out"
     out_dir.mkdir(exist_ok=True)
     return viewer.render_session_html(log, CONFIG, out_dir / name)

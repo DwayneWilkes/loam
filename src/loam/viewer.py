@@ -23,12 +23,35 @@ class ViewerError(Exception):
     """Viewer misuse (bad output path, unreadable inputs)."""
 
 
+NON_ARM_BANNER = "NON-ARM MATERIAL - never present to subjects"
+
+
+def ensure_output_outside(output_path: Path, results_dir: Path) -> Path:
+    """Resolve output_path and reject any location under the watched results
+    directory or under any arms path component (the arm-export layout is
+    <results_root>/<session>/arms/). Single-sourced for the observability
+    layer: watch has no write paths at all, so this is the one place output
+    paths are validated (Task 8.3 DRY)."""
+    out = Path(output_path).resolve()
+    results = Path(results_dir).resolve()
+    if out == results or results in out.parents:
+        raise ViewerError(
+            f"output path {out} is inside the watched results directory "
+            f"{results}; observability output must resolve outside it")
+    if "arms" in out.parts:
+        raise ViewerError(
+            f"output path {out} is under an arms directory; viewer output "
+            f"is non-arm material and must stay outside arm exports")
+    return out
+
+
 def _esc(value) -> str:
     return html.escape(str(value), quote=True)
 
 
 _STYLE = """
 body { font-family: monospace; max-width: 60em; margin: 1em auto; }
+.non-arm-banner { padding: 0.5em; background: #222; color: #ff0; font-weight: bold; }
 .status-banner { padding: 0.5em; border: 2px solid #2a2; }
 .status-banner.warning { border-color: #c22; background: #fee; font-size: 1.2em; }
 .turn { border: 1px solid #999; margin: 1em 0; padding: 0.5em; }
@@ -97,9 +120,13 @@ def _render_recap_section(recap_text: str | None, exposed_fact_ids: list[str],
 def render_session_html(log_path: Path, config_path: Path,
                         output_path: Path) -> Path:
     """Render one session's (log, config) as a single self-contained HTML
-    file at output_path; returns the output path."""
+    file at output_path; returns the output path. Raises ViewerError when
+    output_path resolves inside the results directory or under an arms
+    path."""
+    log_path = Path(log_path)
+    output_path = ensure_output_outside(output_path, log_path.parent)
     world = config_mod.load(Path(config_path))
-    events = read_events(Path(log_path))
+    events = read_events(log_path)
 
     status = IN_PROGRESS
     exposed_fact_ids: list[str] = []
@@ -145,15 +172,16 @@ def render_session_html(log_path: Path, config_path: Path,
     title = _esc(f"loam session {events[0]['data']['session_id']}")
     doc = "\n".join([
         "<!DOCTYPE html>",
+        f"<!-- {NON_ARM_BANNER} -->",
         '<html lang="en"><head><meta charset="utf-8">',
         f"<title>{title}</title>",
         f"<style>{_STYLE}</style>",
         "</head><body>",
+        f'<div class="non-arm-banner">{NON_ARM_BANNER}</div>',
         f"<h1>{title}</h1>",
         *body,
         "</body></html>",
         "",
     ])
-    output_path = Path(output_path)
     output_path.write_text(doc, encoding="utf-8")
     return output_path
