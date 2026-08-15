@@ -6,8 +6,6 @@ Acceptance: arm-exporters/Answer key export/Scoring is mechanical.
 import re
 import socket
 
-import pytest
-
 from loam import config, exporters
 from loam.log import read_events
 from tests.test_engine_loop import FIXTURE

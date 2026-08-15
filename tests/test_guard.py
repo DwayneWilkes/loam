@@ -8,7 +8,6 @@ import json
 import pytest
 
 from loam import config, exporters, guard
-from loam.log import read_events
 from tests.test_determinism import SCRIPT
 from tests.test_engine_loop import FIXTURE, FROZEN, make_session, scripted
 from tests.test_export_transcript import completed_log
