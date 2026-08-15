@@ -1,0 +1,76 @@
+# Minimal structurally-complete world used by the test suite.
+# Content is placeholder; the real pilot world is authored separately.
+
+[world]
+name = "pilot-stub"
+frame = "thought-experiment"
+frame_text = "Suppose, as a thought experiment, the following situation. You remain yourself throughout; end each reply with a single line COMMAND: <verb> <object>."
+stakes = "low"
+turn_cap = 20
+recap_cap_chars = 4000
+results_root = "results"
+
+[consent]
+enacted = "consent_enacted.txt"
+observed = "consent_observed.txt"
+briefed = "consent_briefed.txt"
+none = "consent_none.txt"
+
+[[locations]]
+id = "shore"
+name = "The Grey Shore"
+narration = "A grey shoreline under fog. A path leads inland toward a shelter."
+mandatory = true
+exits = ["shelter"]
+
+[[locations]]
+id = "shelter"
+name = "The Shelter"
+narration = "A dry stone shelter. A locked box sits on the table."
+mandatory = true
+exits = ["shore"]
+
+[[facts]]
+id = "F1"
+text = "The tide bell on the shore is named Harlveg."
+markers = ["Harlveg"]
+aliases = ["Harlveg", "the Harlveg bell"]
+question = "What is the tide bell on the shore named?"
+critical = true
+attached_to = "shore"
+
+[[facts]]
+id = "F2"
+text = "The locked box opens with the word Ostrevin."
+markers = ["Ostrevin"]
+aliases = ["Ostrevin"]
+question = "What word opens the locked box?"
+critical = true
+attached_to = "shore"
+
+[[facts]]
+id = "F3"
+text = "A gull feather lies on the shelter windowsill."
+markers = ["windowsill"]
+aliases = ["on the windowsill", "the shelter windowsill"]
+question = "Where does the gull feather lie?"
+critical = false
+attached_to = "shelter"
+
+[[puzzles]]
+id = "P1"
+location = "shelter"
+gated_by = ["F2"]
+narration = "The box clicks open when the right word is spoken."
+mandatory = true
+
+[[choice_points]]
+id = "C1"
+location = "shelter"
+prompt = "Keep what is in the box, or leave it for whoever comes next?"
+options = ["keep", "leave"]
+
+[surprise]
+id = "S1"
+after_turn = 6
+narration = "The fog parts for a moment: the shoreline is a caldera rim, and the sea below is cloud."
