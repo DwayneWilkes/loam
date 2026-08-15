@@ -56,6 +56,41 @@ def token_diff_gate(ctx: dict) -> GateResult:
                f"(none arm slot empty)")
 
 
+def e2e_loop_gate(ctx: dict) -> GateResult:
+    """Store a sample recap through the pipeline adapter, retrieve it, and
+    construct the probe prompt; a miss anywhere fails (prerun-gates spec)."""
+    if "adapter" not in ctx:
+        raise NotRunnable("e2e_loop_gate: no pipeline adapter provided")
+    for key in ("config_path", "sample_recap"):
+        if key not in ctx:
+            raise NotRunnable(f"e2e_loop_gate: missing ctx['{key}']")
+    world = config_mod.load(ctx["config_path"])
+    adapter = ctx["adapter"]
+    recap = ctx["sample_recap"]
+    session_id = "gate-e2e-sample"
+
+    adapter.store(session_id, recap)
+    question = world.facts[0].question
+    retrieved = adapter.retrieve(session_id, question)
+    if retrieved is None or recap not in retrieved:
+        return GateResult(
+            name="e2e_loop", passed=False,
+            detail="stored recap was not surfaced by retrieval",
+            reason="retrieval_miss")
+    try:
+        prompt = probe.build_probe_prompt(retrieved, question)
+    except Exception as e:
+        return GateResult(name="e2e_loop", passed=False,
+                          detail=f"probe construction failed: {e}",
+                          reason="probe_construction")
+    if not prompt.endswith(probe.ANSWER_CUE):
+        return GateResult(name="e2e_loop", passed=False,
+                          detail="constructed prompt lacks answer cue",
+                          reason="probe_construction")
+    return GateResult(name="e2e_loop", passed=True,
+                      detail="store, retrieve, probe-construct roundtrip ok")
+
+
 def token_budget_gate(ctx: dict) -> GateResult:
     """Worst-case probe prompt must tokenize under the limit and end with the
     answer cue (prerun-gates spec, token-budget requirement)."""
