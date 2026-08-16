@@ -99,8 +99,12 @@ def test_prepositional_object_tolerance(tmp_path):
     """
     s = make_session(tmp_path, scripted(["COMMAND: Go to the shelter."]))
     s.run_world_phase(max_turns=1)
-    turns = [e for e in read_lines(s.log_path) if e["type"] == "turn"]
-    assert "The Shelter" in turns[0]["data"]["world_response"]
+    entries = read_lines(s.log_path)
+    turns = [e for e in entries if e["type"] == "turn"]
+    # destination narration rendered, and the shelter's fact was exposed
+    assert "dry stone shelter" in turns[0]["data"]["world_response"]
+    exposed = [e["data"]["fact_id"] for e in entries if e["type"] == "exposure"]
+    assert "F3" in exposed  # gull feather, attached to the shelter
 
 
 def test_unmatched_go_names_the_exits(tmp_path):

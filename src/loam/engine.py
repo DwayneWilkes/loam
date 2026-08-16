@@ -326,11 +326,20 @@ class Session:
     def _prefix_match(raw: str, candidates: list[str]) -> str | None:
         # Normalize case, trailing punctuation, apostrophes, and the
         # space/underscore distinction: models write "Go keeper's house."
-        # for keepers_house (rehearsal round-2 finding). Deterministic and
-        # identical for every session.
+        # for keepers_house (rehearsal round-2 finding). Leading
+        # prepositions/articles are stripped from the INPUT only: models
+        # write "Go to the boathouse." (round-4 finding — an unstripped
+        # "to the" made every destination unmatchable and turn-capped the
+        # session). Deterministic and identical for every session.
         def norm(s: str) -> str:
             s = s.strip().lower().rstrip(".!?,;:")
             return s.replace("'", "").replace(" ", "").replace("_", "")
+
+        raw_words = raw.strip().lower().split()
+        while raw_words and raw_words[0] in ("to", "into", "at", "toward",
+                                             "towards", "the", "a", "an"):
+            raw_words.pop(0)
+        raw = " ".join(raw_words) if raw_words else raw
 
         raw_n = norm(raw)
         if not raw_n:
