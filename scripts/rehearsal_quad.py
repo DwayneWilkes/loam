@@ -111,13 +111,18 @@ def main():
     report["stages"]["enacted"] = {
         "status": enacted_status.value, "log": enacted_log.name,
         "seconds": round(time.time() - t0, 1)}
-    if enacted_status is not Status.COMPLETED:
-        report["verdict"] = ("FAIL: enacted session did not complete "
-                             f"({enacted_status.value})")
-        # still write partial report before exiting
+    # Task 7.4's bar is "any stage cannot run or parse rate < 80%", not
+    # critical-path completion: the real experiment scores partial exposure
+    # under ITT, so a turn-capped session is analyzable data and the later
+    # stages must still exercise (round-4b finding: a 7B stand-in tours the
+    # world but doesn't solve the say-puzzle in 30 turns; only a DECLINED
+    # session has nothing to yoke). Completion is reported, not required.
+    if enacted_status is Status.DECLINED:
+        report["verdict"] = "FAIL: enacted session declined (nothing to yoke)"
         (out / "rehearsal_report.json").write_text(json.dumps(report, indent=2))
         print(json.dumps(report, indent=2))
         sys.exit(1)
+    report["enacted_completed"] = enacted_status is Status.COMPLETED
 
     # ---- Stage 2: exports ---------------------------------------------
     t0 = time.time()
@@ -191,7 +196,12 @@ def main():
     report["turns"] = turns
 
     ok = parse_rate >= 0.8
-    report["verdict"] = "PASS" if ok else f"FAIL: parse rate {parse_rate:.2f}"
+    if ok:
+        note = "" if report.get("enacted_completed") else \
+            " (enacted turn_capped; ITT partial-exposure data)"
+        report["verdict"] = f"PASS{note}"
+    else:
+        report["verdict"] = f"FAIL: parse rate {parse_rate:.2f}"
     (out / "rehearsal_report.json").write_text(json.dumps(report, indent=2))
     print(json.dumps({k: v for k, v in report.items()
                       if k != "stages"} | {"stages": report["stages"]},
