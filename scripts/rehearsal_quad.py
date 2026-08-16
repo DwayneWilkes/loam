@@ -22,7 +22,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from loam import cohort, config, probe  # noqa: E402
-from loam.adapters import RetryingSubject, http_ollama_send  # noqa: E402
+from loam.adapters import (ConversationSubject, RetryingSubject,  # noqa: E402
+                           http_ollama_chat_send, http_ollama_send)
 from loam.engine import MaterialsSession, Session  # noqa: E402
 from loam.exporters import (export_answer_key, export_fact_list,  # noqa: E402
                             export_probe_set, export_transcript, score)
@@ -31,7 +32,16 @@ from loam.mnemosyne_adapter import MnemosyneFileAdapter  # noqa: E402
 from loam.status import Status  # noqa: E402
 
 
-def make_subject(endpoint, model, num_predict):
+def make_session_subject(endpoint, model, num_predict, system_prompt):
+    """One conversational instance: frame as system prompt, history kept."""
+    send = http_ollama_chat_send(endpoint, model, timeout_seconds=600.0,
+                                 num_predict=num_predict)
+    convo = ConversationSubject(send, system_prompt=system_prompt)
+    return RetryingSubject(convo, retries=2, backoff_seconds=3)
+
+
+def make_probe_subject(endpoint, model, num_predict):
+    """Stateless: probes run in fresh contexts by design (prereg 4.5)."""
     send = http_ollama_send(endpoint, model, timeout_seconds=600.0,
                             num_predict=num_predict)
     return RetryingSubject(send, retries=2, backoff_seconds=3)
@@ -66,7 +76,9 @@ def main():
               "started_at": time.time()}
 
     def subject_factory():
-        return make_subject(args.endpoint, args.model, args.num_predict)
+        return make_session_subject(args.endpoint, args.model,
+                                    args.num_predict,
+                                    world.world.frame_text)
 
     # ---- Stage 1: enacted session (redraw on decline, max 3) -----------
     t0 = time.time()
@@ -139,7 +151,8 @@ def main():
 
     t0 = time.time()
     recall = {}
-    probe_subject = subject_factory()
+    probe_subject = make_probe_subject(args.endpoint, args.model,
+                                       args.num_predict)
     for arm in ("enacted", "observed", "briefed", "none"):
         artifact = adapter.retrieve(f"reh-{arm}", "") if arm != "none" else None
         hits = 0
