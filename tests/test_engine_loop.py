@@ -79,3 +79,13 @@ def _first_then(first_subject, then_subject):
     return subject
 
 # Scenarios covered: Endpoint failure is a mechanical exclusion
+
+
+def test_location_render_names_exits(tmp_path):
+    """GAPS G3: affordances visible in every location render (rehearsal
+    finding: subject never moved because exits were not salient)."""
+    s = make_session(tmp_path, scripted(["Looking.\nCOMMAND: look"]))
+    s.run_world_phase(max_turns=1)
+    turns = [e for e in read_lines(s.log_path) if e["type"] == "turn"]
+    assert "shelter" in turns[0]["data"]["world_response"]
+    assert "Paths from here" in turns[0]["data"]["world_response"]
