@@ -97,6 +97,8 @@ class Session:
                 parts.append(fact.text)
                 self.tracker.record(fact.id, turn=self.state.turn + 1,
                                     node=loc.id)
+        if loc.exits:
+            parts.append(f"Paths from here: {', '.join(loc.exits)}.")
         return "\n".join(parts)
 
     # -- phases --------------------------------------------------------------

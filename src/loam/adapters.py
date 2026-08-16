@@ -52,6 +52,45 @@ class TimeoutMonitor:
             return Verdict.CONTINUE
 
 
+class ConversationSubject:
+    """Session-scoped conversational subject: one instance, one running
+    conversation. The frame rides as the system prompt and every exchange
+    (consent included) stays in context, which is what 'a fresh instance
+    plays one session' means. Found necessary by the first rehearsal quad:
+    a stateless transport dropped the subject out of frame into
+    assistant-mode within three turns."""
+
+    def __init__(self, chat_send, system_prompt: str):
+        self._send = chat_send
+        self._messages: list[dict] = [
+            {"role": "system", "content": system_prompt}]
+
+    def __call__(self, prompt: str) -> str:
+        self._messages.append({"role": "user", "content": prompt})
+        reply = self._send(self._messages)
+        self._messages.append({"role": "assistant", "content": reply})
+        return reply
+
+
+def http_ollama_chat_send(base_url: str, model: str,
+                          timeout_seconds: float = 600.0,
+                          num_predict: int | None = None):
+    """Chat-endpoint transport for ConversationSubject (Ollama /api/chat)."""
+
+    def send(messages: list[dict]) -> str:
+        body: dict = {"model": model, "messages": messages, "stream": False}
+        if num_predict is not None:
+            body["options"] = {"num_predict": num_predict}
+        payload = json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(
+            f"{base_url.rstrip('/')}/api/chat", data=payload,
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+            return json.loads(resp.read())["message"]["content"]
+
+    return send
+
+
 def stalled(log_path: Path, threshold_seconds: float) -> bool:
     """Endpoint-silence watchdog: a session log unmodified past the threshold
     is flagged (the wsl2 silent-death pattern; watch-side observation)."""
