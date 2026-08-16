@@ -72,3 +72,16 @@ def test_watchdog_flags_stale_log(tmp_path):
     fresh = tmp_path / "f.jsonl"
     fresh.write_text("{}\n")
     assert adapters.stalled(fresh, threshold_seconds=300) is False
+
+
+def test_ollama_options_include_num_ctx():
+    """Rehearsal round-4 finding: MTH's contended Ollama runs the default
+    4096-token context; an overflowing conversation silently truncates the
+    system prompt and re-creates the round-1 assistant-mode failure. The
+    senders must be able to pin num_ctx explicitly."""
+    from loam.adapters import _ollama_options
+
+    assert _ollama_options(250, 8192) == {"num_predict": 250, "num_ctx": 8192}
+    assert _ollama_options(250, None) == {"num_predict": 250}
+    assert _ollama_options(None, 8192) == {"num_ctx": 8192}
+    assert _ollama_options(None, None) is None
