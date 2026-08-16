@@ -69,6 +69,7 @@ class Puzzle:
     location: str
     gated_by: list[str]
     narration: str
+    hint: str
     mandatory: bool
 
 
@@ -122,7 +123,7 @@ _ARRAY_SCHEMAS = {
     }),
     "puzzles": (Puzzle, {
         "id": str, "location": str, "gated_by": list, "narration": str,
-        "mandatory": bool,
+        "hint": str, "mandatory": bool,
     }),
     "choice_points": (ChoicePoint, {
         "id": str, "location": str, "prompt": str, "options": list,

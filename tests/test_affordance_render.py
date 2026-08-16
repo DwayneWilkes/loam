@@ -40,9 +40,8 @@ def test_solved_puzzle_hint_gone(tmp_path):
     s = make_session(tmp_path, scripted([
         "COMMAND: go shelter",
         "COMMAND: say Ostrevin",
-        "COMMAND: look",
     ]))
     status = s.run_world_phase()
-    assert status is Status.COMPLETED
-    last = world_response(s, 2)
-    assert "spoken word" not in last
+    assert status is Status.COMPLETED  # solving P1 completes the path
+    # After solving, a fresh render of the shelter no longer carries the hint.
+    assert "spoken word" not in s._render_location()

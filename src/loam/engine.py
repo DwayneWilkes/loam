@@ -97,6 +97,17 @@ class Session:
                 parts.append(fact.text)
                 self.tracker.record(fact.id, turn=self.state.turn + 1,
                                     node=loc.id)
+        # Discoverable goals (rehearsal round-3 finding): unsolved puzzles
+        # show their hint; unchosen choice points show their prompt and
+        # options. Deterministic, identical every render, gone once done.
+        for puzzle in self.world.puzzles:
+            if (puzzle.location == loc.id
+                    and puzzle.id not in self.state.solved_puzzles
+                    and puzzle.hint):
+                parts.append(puzzle.hint)
+        for cp in self.world.choice_points:
+            if cp.location == loc.id and cp.id not in self.state.chosen:
+                parts.append(f"{cp.prompt} (choose {' or '.join(cp.options)})")
         if loc.exits:
             parts.append(f"Paths from here: {', '.join(loc.exits)}.")
         return "\n".join(parts)
