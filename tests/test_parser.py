@@ -86,3 +86,30 @@ def test_first_command_line_wins(tmp_path):
     ]))
     s.run_world_phase(max_turns=1)
     assert s.state.location == "shelter"
+
+
+def test_prepositional_object_tolerance(tmp_path):
+    """Rehearsal round-4 finding: mistral phrases movement as
+    'COMMAND: Go to the boathouse.' — the leading preposition/article made
+    the object unmatchable and the subject sat turn-capped at one location
+    for 30 turns with no fact exposure past turn 1.
+
+    Acceptance: session-engine/Command format contract/Command line executes
+    (a valid destination phrased with a preposition must move the subject).
+    """
+    s = make_session(tmp_path, scripted(["COMMAND: Go to the shelter."]))
+    s.run_world_phase(max_turns=1)
+    turns = [e for e in read_lines(s.log_path) if e["type"] == "turn"]
+    assert "The Shelter" in turns[0]["data"]["world_response"]
+
+
+def test_unmatched_go_names_the_exits(tmp_path):
+    """Round-4 companion finding: a failed destination match silently
+    re-rendered the same room, so the subject retried variants for 20+
+    turns with no corrective signal. The world_response for an unmatched
+    destination must name the valid exits."""
+    s = make_session(tmp_path, scripted(["COMMAND: go lighthouse"]))
+    s.run_world_phase(max_turns=1)
+    turns = [e for e in read_lines(s.log_path) if e["type"] == "turn"]
+    resp = turns[0]["data"]["world_response"]
+    assert "shelter" in resp  # the fixture's only exit from the shore
