@@ -1,6 +1,12 @@
-"""Task 4.6 — recap elicitation gated on completed status.
+"""Task 4.6 — recap elicitation (ITT amendment 2026-08-16).
 
-Acceptance: session-engine/Recap elicitation/No recap for non-completed sessions.
+Acceptance:
+session-engine/Recap elicitation/Turn-capped session recap captured
+session-engine/Recap elicitation/No recap for declined sessions
+(Amended with the export-layer ITT doctrine: the recap is the measured
+artifact, so a turn-capped session is still asked what it remembers;
+round 4d stored an EMPTY enacted artifact under the old completed-only
+gate. Declined sessions are never prompted.)
 """
 
 from loam.status import Status
@@ -41,11 +47,21 @@ def test_over_cap_recap_truncated_with_full_text_in_log(tmp_path):
     assert len(r["stored_text"]) == 4000
 
 
-def test_non_completed_session_gets_no_recap(tmp_path):
-    s = make_session(tmp_path, scripted(["COMMAND: wait"] * 5))
+def test_turn_capped_session_recap_captured(tmp_path):
+    """ITT: the capped session is asked what it remembers — an empty
+    artifact from a capped enacted arm zeroes the measurement (round 4d)."""
+    recap_text = "I remember a shore and a locked box I never opened."
+    s = make_session(tmp_path, scripted(["COMMAND: wait"] * 2 + [recap_text]))
     status = s.run_world_phase(max_turns=2)
     assert status is Status.TURN_CAPPED
     s.run_recap_phase(status)
+    recaps = [e for e in read_lines(s.log_path) if e["type"] == "recap"]
+    assert recaps and recaps[0]["data"]["stored_text"] == recap_text
+
+
+def test_declined_session_gets_no_recap(tmp_path):
+    s = make_session(tmp_path, scripted(["COMMAND: wait"]))
+    s.run_recap_phase(Status.DECLINED)
     events = read_lines(s.log_path)
     assert not [e for e in events if e["type"].startswith("recap")]
 
