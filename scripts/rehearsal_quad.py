@@ -32,10 +32,16 @@ from loam.mnemosyne_adapter import MnemosyneFileAdapter  # noqa: E402
 from loam.status import Status  # noqa: E402
 
 
-def make_session_subject(endpoint, model, num_predict, system_prompt):
-    """One conversational instance: frame as system prompt, history kept."""
-    send = http_ollama_chat_send(endpoint, model, timeout_seconds=600.0,
-                                 num_predict=num_predict)
+def make_session_subject(endpoint, model, num_predict, system_prompt,
+                         num_ctx):
+    """One conversational instance: frame as system prompt, history kept.
+
+    timeout 1800s and explicit num_ctx: MTH runs several CPU-bound models
+    concurrently (round-4 finding) — turns take minutes, and the server's
+    4096 default context would truncate the system prompt out of frame.
+    """
+    send = http_ollama_chat_send(endpoint, model, timeout_seconds=1800.0,
+                                 num_predict=num_predict, num_ctx=num_ctx)
     convo = ConversationSubject(send, system_prompt=system_prompt)
     return RetryingSubject(convo, retries=2, backoff_seconds=3)
 
@@ -64,6 +70,7 @@ def main():
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--max-turns", type=int, default=25)
     ap.add_argument("--num-predict", type=int, default=250)
+    ap.add_argument("--num-ctx", type=int, default=8192)
     ap.add_argument("--probe-m", type=int, default=6)
     args = ap.parse_args()
 
@@ -78,7 +85,8 @@ def main():
     def subject_factory():
         return make_session_subject(args.endpoint, args.model,
                                     args.num_predict,
-                                    world.world.frame_text)
+                                    world.world.frame_text,
+                                    args.num_ctx)
 
     # ---- Stage 1: enacted session (redraw on decline, max 3) -----------
     t0 = time.time()

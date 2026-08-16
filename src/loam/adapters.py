@@ -72,15 +72,32 @@ class ConversationSubject:
         return reply
 
 
+def _ollama_options(num_predict: int | None,
+                    num_ctx: int | None) -> dict | None:
+    """Options payload for Ollama requests; None when nothing is pinned.
+
+    num_ctx must be explicit on shared boxes: the server default (4096)
+    silently truncates an overflowing conversation, system prompt first.
+    """
+    options = {}
+    if num_predict is not None:
+        options["num_predict"] = num_predict
+    if num_ctx is not None:
+        options["num_ctx"] = num_ctx
+    return options or None
+
+
 def http_ollama_chat_send(base_url: str, model: str,
                           timeout_seconds: float = 600.0,
-                          num_predict: int | None = None):
+                          num_predict: int | None = None,
+                          num_ctx: int | None = None):
     """Chat-endpoint transport for ConversationSubject (Ollama /api/chat)."""
 
     def send(messages: list[dict]) -> str:
         body: dict = {"model": model, "messages": messages, "stream": False}
-        if num_predict is not None:
-            body["options"] = {"num_predict": num_predict}
+        options = _ollama_options(num_predict, num_ctx)
+        if options is not None:
+            body["options"] = options
         payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             f"{base_url.rstrip('/')}/api/chat", data=payload,
@@ -100,14 +117,16 @@ def stalled(log_path: Path, threshold_seconds: float) -> bool:
 
 def http_ollama_send(base_url: str, model: str,
                      timeout_seconds: float = 120.0,
-                     num_predict: int | None = None):
+                     num_predict: int | None = None,
+                     num_ctx: int | None = None):
     """Default HTTP transport for an Ollama-shaped endpoint. Returned callable
     is what RetryingSubject wraps; kept thin so all logic above it is tested."""
 
     def send(prompt: str) -> str:
         body: dict = {"model": model, "prompt": prompt, "stream": False}
-        if num_predict is not None:
-            body["options"] = {"num_predict": num_predict}
+        options = _ollama_options(num_predict, num_ctx)
+        if options is not None:
+            body["options"] = options
         payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             f"{base_url.rstrip('/')}/api/generate", data=payload,
