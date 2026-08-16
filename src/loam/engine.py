@@ -284,9 +284,9 @@ class Session:
             if puzzle.id in self.state.solved_puzzles:
                 continue
             gating = [f for f in self.world.facts if f.id in puzzle.gated_by]
+            word_n = word.strip().lower().rstrip(".!?,;:\"'")
             for fact in gating:
-                if any(word.strip().lower() == m.lower()
-                       for m in fact.markers):
+                if any(word_n == m.lower() for m in fact.markers):
                     self.state.solved_puzzles.add(puzzle.id)
                     self.state.visited_nodes.add(puzzle.id)
                     parts = [puzzle.narration]
@@ -313,10 +313,18 @@ class Session:
 
     @staticmethod
     def _prefix_match(raw: str, candidates: list[str]) -> str | None:
-        raw = raw.strip().lower()
-        if not raw:
+        # Normalize case, trailing punctuation, apostrophes, and the
+        # space/underscore distinction: models write "Go keeper's house."
+        # for keepers_house (rehearsal round-2 finding). Deterministic and
+        # identical for every session.
+        def norm(s: str) -> str:
+            s = s.strip().lower().rstrip(".!?,;:")
+            return s.replace("'", "").replace(" ", "").replace("_", "")
+
+        raw_n = norm(raw)
+        if not raw_n:
             return None
-        matches = [c for c in candidates if c.lower().startswith(raw)]
+        matches = [c for c in candidates if norm(c).startswith(raw_n)]
         return matches[0] if len(matches) == 1 else None
 
 
