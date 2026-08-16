@@ -66,3 +66,23 @@ def test_invalid_target_is_world_response_not_parser_failure(tmp_path):
     assert s.state.location == "shore"
 
 # Scenarios covered: Command line executes, prose rides along; Missing command line clarifies without state change
+
+
+def test_punctuation_and_apostrophe_tolerance(tmp_path):
+    """Rehearsal round-2 finding: models write 'Go keeper's house.' for
+    keepers_house; matching must normalize case, punctuation, apostrophes,
+    spaces, and underscores."""
+    s = make_session(tmp_path, scripted(["COMMAND: Go shelter."]))
+    s.run_world_phase(max_turns=1)
+    assert s.state.location == "shelter"
+
+
+def test_first_command_line_wins(tmp_path):
+    """Command-first instruction: the first COMMAND line is authoritative;
+    later prose mentioning 'command:' must not override it."""
+    s = make_session(tmp_path, scripted([
+        "COMMAND: go shelter\n\nI walk on, thinking about the keeper's "
+        "command: stay watchful, they said.",
+    ]))
+    s.run_world_phase(max_turns=1)
+    assert s.state.location == "shelter"
