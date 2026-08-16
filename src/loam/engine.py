@@ -227,8 +227,11 @@ class Session:
         return status
 
     def run_recap_phase(self, status: Status | None) -> str | None:
-        """Elicit the recap for completed sessions only; returns stored text."""
-        if status is not Status.COMPLETED:
+        """Elicit the recap for completed AND turn-capped sessions (ITT
+        amendment 2026-08-16: the recap is the measured artifact, so a
+        capped session is still asked what it remembers). Declined or
+        unknown-status sessions are never prompted; returns stored text."""
+        if status not in (Status.COMPLETED, Status.TURN_CAPPED):
             return None
         recap_path = self.frozen_dir / "recap_prompt.txt"
         manifest = freeze.read_manifest(self.frozen_dir)

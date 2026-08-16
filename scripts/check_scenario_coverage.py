@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 specs_dir = Path(sys.argv[1] if len(sys.argv) > 1
-                 else "../../specs/changes/loam-engine-v1/specs")
+                 else "../../specs/changes/archive/2026-08-16-loam-engine-v1/specs")
 tests_dir = Path(sys.argv[2] if len(sys.argv) > 2 else "tests")
 
 scenarios = []
