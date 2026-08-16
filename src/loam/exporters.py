@@ -153,7 +153,7 @@ def _render_transcript(events: list[dict], sections: dict[str, str]) -> str:
 def export_transcript(log_path: Path, config_path: Path, output_root: Path,
                       *, frozen_dir: Path) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
-    guard.verify_source_completed(events, log_path)
+    guard.verify_source_exportable(events, log_path)
     guard.verify_frozen_text(frozen_dir, TEMPLATE_NAME)
     text = _render_transcript(events, _template_sections(frozen_dir))
     payload = {"header": _build_header("transcript", log_header), "text": text}
@@ -167,7 +167,7 @@ def export_transcript(log_path: Path, config_path: Path, output_root: Path,
 def export_fact_list(log_path: Path, config_path: Path, output_root: Path,
                      *, export_seed: int) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
-    summary = guard.verify_source_completed(events, log_path)
+    summary = guard.verify_source_exportable(events, log_path)
     facts = _seeded_shuffle(_exposed_facts(world, summary), export_seed)
     payload = {
         "header": _build_header("fact_list", log_header, export_seed),
@@ -183,7 +183,7 @@ def export_fact_list(log_path: Path, config_path: Path, output_root: Path,
 def export_answer_key(log_path: Path, config_path: Path,
                       output_root: Path) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
-    summary = guard.verify_source_completed(events, log_path)
+    summary = guard.verify_source_exportable(events, log_path)
     items = [{
         "fact_id": f.id,
         "question": f.question,
@@ -205,7 +205,7 @@ def export_answer_key(log_path: Path, config_path: Path,
 def export_probe_set(log_path: Path, config_path: Path, output_root: Path,
                      *, export_seed: int, m: int) -> Path:
     world, events, log_header = _load_sources(log_path, config_path)
-    summary = guard.verify_source_completed(events, log_path)
+    summary = guard.verify_source_exportable(events, log_path)
     facts = _exposed_facts(world, summary)
     critical_ids = sorted(f.id for f in facts if f.critical)
     if len(critical_ids) < m:

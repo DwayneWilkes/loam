@@ -34,18 +34,20 @@ def verify_frozen_text(frozen_dir: Path, name: str) -> None:
         raise LeakageError("template_drift", name)
 
 
-def verify_source_completed(events: list[dict], log_path) -> dict:
-    """Refuse any source session whose status is not `completed`; returns the
-    session summary for callers that need E(S)."""
+def verify_source_exportable(events: list[dict], log_path) -> dict:
+    """Refuse a `declined` or summary-less source; permit `completed` AND
+    `turn_capped` (ITT: partial sessions export against their recorded
+    E(S) — spec amendment 2026-08-16, arm-exporters/Leakage guard).
+    Returns the session summary for callers that need E(S)."""
     summary = next((e["data"] for e in events
                     if e["type"] == "session_summary"), None)
     if summary is None:
         raise LeakageError(
-            "source_not_completed",
+            "source_not_exportable",
             f"{log_path}: status 'in_progress' (no session_summary)")
     status = summary["status"]
-    if status != Status.COMPLETED.value:
-        raise LeakageError("source_not_completed",
+    if status not in (Status.COMPLETED.value, Status.TURN_CAPPED.value):
+        raise LeakageError("source_not_exportable",
                            f"{log_path}: status '{status}'")
     return summary
 
@@ -60,7 +62,7 @@ def verify_export(payload: dict, events: list[dict], world: World,
                   log_path) -> None:
     """Pre-write verification of an assembled export payload against its
     source log and config. Raises LeakageError; writes nothing."""
-    summary = verify_source_completed(events, log_path)
+    summary = verify_source_exportable(events, log_path)
     content = _payload_content(payload)
     for e in events:
         if e["type"] == "recap":

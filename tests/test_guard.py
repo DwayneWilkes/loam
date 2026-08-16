@@ -1,9 +1,10 @@
 """Task 5.4: leakage guard shared by every exporter.
 
-Acceptance: arm-exporters/Leakage guard/Turn-capped session exports its
-partial exposure set; arm-exporters/Leakage guard/Declined or summary-less
-session refused. (Amended 2026-08-16, task 7.4: ITT partial-exposure
-export; the exposure-set check is the load-bearing leakage control.)
+Acceptance:
+arm-exporters/Leakage guard/Turn-capped session exports its partial exposure set
+arm-exporters/Leakage guard/Declined or summary-less session refused
+(Amended 2026-08-16, task 7.4: ITT partial-exposure export; the
+exposure-set check is the load-bearing leakage control.)
 """
 
 import json
@@ -51,7 +52,11 @@ def _set_status(log, status):
 def test_turn_capped_session_exports_partial_exposure(tmp_path):
     """ITT contract: a turn-capped session exports, restricted to its
     recorded E(S) — refusing it would bias the sample toward completers."""
-    log = turn_capped_log(tmp_path)
+    # One turn, never leaving the shore: shelter's F3 stays outside E(S).
+    s = make_session(tmp_path, scripted(["COMMAND: look"]), session_id="cap-p")
+    s.run_world_phase(max_turns=1)
+    s.writer.close()
+    log = s.log_path
     root = tmp_path / "o"
     summary = next(json.loads(l)["data"]
                    for l in log.read_text().splitlines()
