@@ -1,6 +1,9 @@
 """Task 5.4: leakage guard shared by every exporter.
 
-Acceptance: arm-exporters/Leakage guard/Non-completed session refused.
+Acceptance: arm-exporters/Leakage guard/Turn-capped session exports its
+partial exposure set; arm-exporters/Leakage guard/Declined or summary-less
+session refused. (Amended 2026-08-16, task 7.4: ITT partial-exposure
+export; the exposure-set check is the load-bearing leakage control.)
 """
 
 import json
@@ -33,19 +36,50 @@ def drop_fact_from_summary(log, fact_id):
     log.write_text("\n".join(lines) + "\n")
 
 
-def test_non_completed_session_refused_by_every_exporter(tmp_path):
+def _set_status(log, status):
+    lines = []
+    for raw in log.read_text().splitlines():
+        e = json.loads(raw)
+        if e["type"] == "session_summary" and status is None:
+            continue  # drop the summary entirely
+        if e["type"] == "session_summary":
+            e["data"]["status"] = status
+        lines.append(json.dumps(e, ensure_ascii=False))
+    log.write_text("\n".join(lines) + "\n")
+
+
+def test_turn_capped_session_exports_partial_exposure(tmp_path):
+    """ITT contract: a turn-capped session exports, restricted to its
+    recorded E(S) — refusing it would bias the sample toward completers."""
     log = turn_capped_log(tmp_path)
     root = tmp_path / "o"
-    for export in (
-        lambda: exporters.export_transcript(log, FIXTURE, root,
-                                            frozen_dir=FROZEN),
-        lambda: exporters.export_fact_list(log, FIXTURE, root, export_seed=1),
-        lambda: exporters.export_answer_key(log, FIXTURE, root),
-    ):
+    summary = next(json.loads(l)["data"]
+                   for l in log.read_text().splitlines()
+                   if json.loads(l)["type"] == "session_summary")
+    exposed = set(summary["exposed_fact_ids"])
+    world = config.load(FIXTURE)
+    unexposed = [f for f in world.facts if f.id not in exposed]
+    assert unexposed, "fixture must leave at least one fact unexposed"
+
+    t = exporters.export_transcript(log, FIXTURE, root, frozen_dir=FROZEN)
+    f = exporters.export_fact_list(log, FIXTURE, root, export_seed=1)
+    for out_path in (t, f):
+        text = out_path.read_text()
+        for fact in unexposed:
+            for marker in fact.markers:
+                assert marker not in text, (
+                    f"unexposed marker {marker!r} leaked into {out_path.name}")
+
+
+def test_declined_or_summaryless_session_refused(tmp_path):
+    for status, expect in (("declined", "declined"), (None, "in_progress")):
+        log = turn_capped_log(tmp_path, session_id=f"ref-{status}")
+        _set_status(log, status)
+        root = tmp_path / f"o-{status}"
         with pytest.raises(guard.LeakageError) as exc:
-            export()
-        assert "turn_capped" in str(exc.value)
-    assert not root.exists()  # nothing written by any refused export
+            exporters.export_transcript(log, FIXTURE, root, frozen_dir=FROZEN)
+        assert expect in str(exc.value)
+        assert not root.exists()  # nothing written by a refused export
 
 
 def test_out_of_exposure_fact_aborts_naming_the_fact(tmp_path):
